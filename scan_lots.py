@@ -77,7 +77,7 @@ def review_with_gemini(client: genai.Client, item: dict, cost: float) -> str:
             parts.append(types.Part.from_bytes(data=img_resp.content, mime_type="image/jpeg"))
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=parts,
     )
     return (response.text or "").strip()
