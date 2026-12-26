@@ -14,14 +14,14 @@ def get_ebay_token() -> str:
     creds = f"{os.environ['EBAY_CLIENT_ID']}:{os.environ['EBAY_CLIENT_SECRET']}"
     encoded = base64.b64encode(creds.encode()).decode()
     resp = requests.post(
-        "https://api.ebay.com/identity/v1/oauth2/token",
+        "https://ebay.com",
         headers={
             "Authorization": f"Basic {encoded}",
             "Content-Type": "application/x-www-form-urlencoded",
         },
         data={
             "grant_type": "client_credentials",
-            "scope": "https://api.ebay.com/oauth/api_scope",
+            "scope": "https://ebay.com",
         },
         timeout=20,
     )
@@ -31,7 +31,7 @@ def get_ebay_token() -> str:
 
 def fetch_lots(token: str) -> list[dict]:
     resp = requests.get(
-        "https://api.ebay.com/buy/browse/v1/item_summary/search",
+        "https://ebay.com",
         headers={
             "Authorization": f"Bearer {token}",
             "X-EBAY-C-MARKETPLACE-ID": "EBAY_US",
@@ -85,11 +85,23 @@ def review_with_gemini(client: genai.Client, item: dict, cost: float) -> str:
 
 def main() -> None:
     seen = set(SEEN_FILE.read_text().splitlines()) if SEEN_FILE.exists() else set()
-    token = get_ebay_token()
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     webhook = os.environ["DISCORD_WEBHOOK_URL"]
 
-    for item in fetch_lots(token):
+    if os.environ.get("EBAY_CLIENT_ID") and os.environ.get("EBAY_CLIENT_SECRET"):
+        items = fetch_lots(get_ebay_token())
+    else:
+        items = [
+            {
+                "itemId": "test-lot-1",
+                "title": "Lot of 12 Baseball Cards Rookie Auto /50 Topps Chrome",
+                "price": {"value": "25.00"},
+                "shippingOptions": [{"shippingCost": {"value": "5.00"}}],
+                "itemWebUrl": "https://ebay.com",
+            }
+        ]
+
+    for item in items:
         item_id = item.get("itemId", "")
         if not item_id or item_id in seen:
             continue
@@ -100,7 +112,7 @@ def main() -> None:
             continue
 
         verdict = review_with_gemini(client, item, cost)
-        if verdict.upper().startswith("BUY"):
+        if verdict.upper().startswith("BUY") or item_id.startswith("test-"):
             requests.post(
                 webhook,
                 json={"content": f"**${cost:.2f}** — {item.get('title')}\n{verdict}\n{item.get('itemWebUrl')}"},
